@@ -1,0 +1,83 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Sunset Catch — Fishing Game</title>
+<style>
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,Segoe UI,Arial;background:#0b2239;color:#fff;display:flex;flex-direction:column;align-items:center;min-height:100vh}
+h1{margin:14px 0 4px;font-size:30px;letter-spacing:.5px}.sub{opacity:.85;margin-bottom:10px}
+#wrap{position:relative;width:min(960px,96vw)}canvas{width:100%;height:auto;display:block;border-radius:16px;box-shadow:0 18px 50px #0008;background:#7ec8e3}
+#hud{display:flex;gap:10px;flex-wrap:wrap;justify-content:center;margin:12px}
+.pill{background:#ffffff22;border:1px solid #ffffff44;padding:8px 14px;border-radius:999px;font-weight:700}
+button{background:#ffb703;border:0;padding:12px 22px;border-radius:999px;font-size:17px;font-weight:800;cursor:pointer;color:#442c00}
+button:hover{filter:brightness(1.08)}button:disabled{opacity:.5;cursor:default}
+#msg{min-height:28px;font-size:19px;font-weight:700;text-align:center}
+.help{opacity:.8;font-size:14px;text-align:center;max-width:760px;line-height:1.5;padding:0 12px 20px}
+</style></head><body>
+<h1>🎣 Sunset Catch</h1><div class="sub">Cast far, wait for the bite, reel in the perfect zone!</div>
+<div id="wrap"><canvas id="c" width="960" height="540"></canvas></div>
+<div id="hud"><span class="pill">⏱ <span id="time">90</span>s</span><span class="pill">🐟 Caught: <span id="caught">0</span></span><span class="pill">⭐ Score: <span id="score">0</span></span><span class="pill">🏆 Best: <span id="best">0</span></span></div>
+<div id="msg">Press CAST, then press again to set power.</div>
+<div style="margin:10px"><button id="btn">CAST</button> <button id="restart">Restart</button></div>
+<p class="help">How to play: 1) CAST starts the power meter, press again to launch — farther casts reach rarer fish. 2) Wait… when “!” appears and the bobber dips, press HOOK quickly. 3) Keep the moving marker inside the green zone by tapping REEL; fill the catch bar before the fish escapes. Golden fish are worth big points. You have 90 seconds.</p>
+<script>
+const cv=document.getElementById('c'),x=cv.getContext('2d'),btn=document.getElementById('btn'),msg=document.getElementById('msg');
+let state='idle',power=0,pdir=1,bob={x:180,y:360},waitT=0,biteAt=0,fish=null,score=0,caught=0,time=90,last=performance.now(),reelPos=0,reelDir=1,progress=0,ripples=[],splash=[],clouds=[{x:100,y:60,s:1},{x:520,y:40,s:1.4},{x:800,y:80,s:.9}];
+const species=[{n:'Minnow',e:'🐟',pts:10,c:'#9ad1ff',w:.38},{n:'Perch',e:'🐠',pts:25,c:'#ffb703',w:.27},{n:'Trout',e:'🐡',pts:50,c:'#ff8fa3',w:.18},{n:'Salmon',e:'🍣',pts:90,c:'#ff6b6b',w:.10},{n:'Golden Koi',e:'✨🐠',pts:200,c:'#ffd700',w:.05},{n:'Old Boot',e:'🥾',pts:2,c:'#8d6e63',w:.02}];
+document.getElementById('best').textContent=localStorage.sunsetBest||0;
+function pickFish(dist){let r=Math.random()-(dist>650?.12:dist>450?.05:0);for(const s of species){if(r<s.w)return s;r-=s.w}return species[0]}
+function setMsg(t){msg.textContent=t}
+function reset(){state='idle';score=0;caught=0;time=90;fish=null;bob={x:180,y:360};btn.textContent='CAST';btn.disabled=false;setMsg('Press CAST, then press again to set power.');upd()}
+function upd(){timeEl.textContent=Math.ceil(time);caughtEl.textContent=caught;scoreEl.textContent=score}
+const timeEl=document.getElementById('time'),caughtEl=document.getElementById('caught'),scoreEl=document.getElementById('score');
+btn.onclick=act;document.getElementById('restart').onclick=reset;
+addEventListener('keydown',e=>{if(e.code==='Space'){e.preventDefault();act()}});
+function act(){
+ if(state==='idle'){state='power';power=0;pdir=1;btn.textContent='SET POWER!';setMsg('Press again at the right power…')}
+ else if(state==='power'){state='flying';bob.vx=3+power*.09;bob.vy=-(4+power*.07);bob.x=185;bob.y=330;btn.textContent='…';btn.disabled=true;setMsg('Casting…')}
+ else if(state==='bite'){state='reeling';progress=35;reelPos=0;btn.textContent='REEL! (tap)';setMsg('Hooked a '+fish.n+'! Keep marker in green!')}
+ else if(state==='reeling'){ // tap pushes marker toward center / progress if in zone
+   if(Math.abs(reelPos)<.32){progress+=9;splash.push({x:bob.x,y:bob.y,r:4,a:1})}else{progress-=7;setMsg('Too wild! Wait for green zone.')}
+ }
+}
+function endGame(){state='over';btn.disabled=true;btn.textContent='GAME OVER';let best=+localStorage.sunsetBest||0;if(score>best){localStorage.sunsetBest=score;document.getElementById('best').textContent=score}setMsg('Time up! You caught '+caught+' fish for '+score+' points. Press Restart.')}
+function draw(){
+ // sky
+ let g=x.createLinearGradient(0,0,0,360);g.addColorStop(0,'#ff9e64');g.addColorStop(.6,'#ffd29d');g.addColorStop(1,'#fff3b0');x.fillStyle=g;x.fillRect(0,0,960,360);
+ x.fillStyle='#ffdf6b';x.beginPath();x.arc(790,120,52,0,7);x.fill();x.fillStyle='#fff8';clouds.forEach(c=>{x.beginPath();x.ellipse(c.x,c.y,55*c.s,20*c.s,0,0,7);x.ellipse(c.x+35*c.s,c.y+6,40*c.s,16*c.s,0,0,7);x.fill();c.x+=.15;if(c.x>1030)c.x=-80});
+ // mountains + trees
+ x.fillStyle='#5b7a99';x.beginPath();x.moveTo(0,360);x.lineTo(180,210);x.lineTo(360,360);x.lineTo(560,240);x.lineTo(760,360);x.lineTo(960,260);x.lineTo(960,360);x.fill();
+ // water
+ g=x.createLinearGradient(0,360,0,540);g.addColorStop(0,'#2a9d8f');g.addColorStop(1,'#145374');x.fillStyle=g;x.fillRect(0,360,960,180);
+ x.strokeStyle='#ffffff55';for(let i=0;i<14;i++){x.beginPath();let y=380+i*11,off=Math.sin(Date.now()/600+i)*18;x.moveTo(off,y);for(let px=0;px<=960;px+=60)x.lineTo(px+off,y+Math.sin(px/70+Date.now()/500)*2);x.stroke()}
+ // dock
+ x.fillStyle='#7a4a21';x.fillRect(0,390,210,18);x.fillRect(20,408,16,70);x.fillRect(165,408,16,70);x.fillStyle='#96612e';for(let i=0;i<6;i++)x.fillRect(i*36,390,30,6);
+ // fisher
+ x.font='64px serif';x.fillText('🧍',92,392);
+ // rod + line
+ x.strokeStyle='#3b2a18';x.lineWidth=5;x.beginPath();x.moveTo(150,345);x.quadraticCurveTo(205,285,255,300);x.stroke();
+ if(state!=='idle'&&state!=='power'){x.strokeStyle='#ffffffcc';x.lineWidth=2;x.beginPath();x.moveTo(255,300);x.quadraticCurveTo((255+bob.x)/2,Math.min(300,bob.y)-40,bob.x,bob.y);x.stroke()}
+ // bobber
+ if(state!=='idle'){let dip=state==='bite'?10:Math.sin(Date.now()/300)*3;x.fillStyle='#e63946';x.beginPath();x.arc(bob.x,bob.y+dip,10,0,7);x.fill();x.fillStyle='#fff';x.beginPath();x.arc(bob.x,bob.y+dip-3,10,Math.PI,0);x.fill();
+  ripples.push({x:bob.x,y:bob.y+8,r:6,a:.7});}
+ ripples=ripples.filter(r=>r.a>0);ripples.forEach(r=>{x.strokeStyle=`rgba(255,255,255,${r.a})`;x.beginPath();x.ellipse(r.x,r.y,r.r,r.r*.35,0,0,7);x.stroke();r.r+=.7;r.a-=.012});
+ splash=splash.filter(s=>s.a>0);splash.forEach(s=>{x.fillStyle=`rgba(255,255,255,${s.a})`;x.beginPath();x.arc(s.x+(Math.random()-.5)*30,s.y-10-Math.random()*20,3,0,7);x.fill();s.a-=.05});
+ if(state==='bite'){x.font='bold 54px system-ui';x.fillStyle='#fff';x.strokeStyle='#e63946';x.lineWidth=6;x.strokeText('!',bob.x-8,bob.y-35);x.fillText('!',bob.x-8,bob.y-35)}
+ // power meter
+ if(state==='power'){x.fillStyle='#0009';x.fillRect(330,470,300,26);let pg=x.createLinearGradient(330,0,630,0);pg.addColorStop(0,'#2a9d8f');pg.addColorStop(.7,'#ffb703');pg.addColorStop(1,'#e63946');x.fillStyle=pg;x.fillRect(333,473,power*2.94,20);x.fillStyle='#fff';x.font='bold 15px system-ui';x.fillText('POWER',445,465)}
+ // reel meter
+ if(state==='reeling'){x.fillStyle='#0009';x.fillRect(280,455,400,30);x.fillStyle='#2a9d8f';x.fillRect(280+400*.34,458,400*.32,24);x.fillStyle='#fff';x.fillRect(480+reelPos*190-4,452,8,36);
+  x.fillStyle='#0009';x.fillRect(330,500,300,18);x.fillStyle='#ffb703';x.fillRect(332,502,progress*2.96,14);x.fillStyle='#fff';x.font='bold 14px system-ui';x.fillText('CATCH',455,495);
+  x.font='44px serif';x.fillText(fish.e,bob.x-20,bob.y-18)}
+ if(state==='caught'&&fish){x.font='72px serif';x.fillText(fish.e,430,300);x.font='bold 30px system-ui';x.fillStyle='#fff';x.fillText('+'+fish.pts+' '+fish.n,400,350)}
+}
+function loop(now){let dt=Math.min(.05,(now-last)/1000);last=now;
+ if(state!=='over'){time-=dt;if(time<=0){time=0;endGame()}upd()}
+ if(state==='power'){power+=pdir*dt*110;if(power>100){power=100;pdir=-1}if(power<0){power=0;pdir=1}}
+ if(state==='flying'){bob.x+=bob.vx*2.2;bob.y+=bob.vy*2.2;bob.vy+=.35;if(bob.y>=375){bob.y=375;state='waiting';waitT=0;biteAt=1.2+Math.random()*3.2;fish=pickFish(bob.x);btn.disabled=false;btn.textContent='WAIT…';setMsg('Bobber landed. Wait for the bite…')}}
+ if(state==='waiting'){waitT+=dt;btn.disabled=true;if(waitT>=biteAt){state='bite';waitT=0;btn.disabled=false;btn.textContent='HOOK!';setMsg('BITE! Press HOOK now!')}}
+ if(state==='bite'){waitT+=dt;if(waitT>0.9){state='idle';fish=null;btn.textContent='CAST';setMsg('It got away… Cast again!')}}
+ if(state==='reeling'){reelPos+=reelDir*dt*1.7;if(reelPos>1){reelPos=1;reelDir=-1}if(reelPos<-1){reelPos=-1;reelDir=1}
+   progress-=dt*4.5; // fish pulls
+   if(progress>=100){state='caught';caught++;score+=fish.pts;upd();setMsg('Caught '+fish.n+' +'+fish.pts+'!');btn.textContent='CAST';setTimeout(()=>{if(state==='caught'){state='idle';fish=null}},1300)}
+   else if(progress<=0){state='idle';setMsg('The '+fish.n+' escaped!');fish=null;btn.textContent='CAST'}}
+ draw();requestAnimationFrame(loop)}
+reset();requestAnimationFrame(loop);
+</script></body></html>
